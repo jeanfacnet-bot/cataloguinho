@@ -6168,7 +6168,7 @@ def admin_generate_olympic_intershift_finals(edition_id):
             "message": "A edição está inativa."
         }), 400
 
-    final_date = date(2026, 11, 28)
+    final_date = date(2026, 12, 5)
 
     if (
         (edition.start_date and final_date < edition.start_date)
@@ -6214,17 +6214,8 @@ def admin_generate_olympic_intershift_finals(edition_id):
 
     for modality in modalities:
 
-        existing = OlympicMatch.query.filter_by(
-            edition_id=edition_id,
-            modality_id=modality.id,
-            phase="FINAL_ENTRE_TURNOS"
-        ).first()
-
-        if existing:
-            already_exists.append(modality.name)
-            continue
-
         champions = {}
+        runners_up = {}
         reason = None
 
         for shift in ("MATUTINO", "VESPERTINO"):
@@ -6296,32 +6287,33 @@ def admin_generate_olympic_intershift_finals(edition_id):
                 reason = f"Sem classificação no {shift.lower()}"
                 break
 
-            modality_name = modality.name.strip().lower()
+            first_place = [
+                item for item in ranking
+                if item["position"] == 1
+            ]
 
-            if modality_name in ("futsal", "golzinho"):
-                def ranking_key(item):
-                    return (
-                        item["points"],
-                        item["goal_difference"],
-                        -item["red_cards"],
-                        -item["yellow_cards"],
-                        -item["fouls"]
-                    )
-            else:
-                def ranking_key(item):
-                    return (
-                        item["points"],
-                        item["wins"]
-                    )
+            second_place = [
+                item for item in ranking
+                if item["position"] == 2
+            ]
 
-            if sum(
-                ranking_key(item) == ranking_key(ranking[0])
-                for item in ranking
-            ) != 1:
-                reason = f"Desempate pendente no {shift.lower()}"
+            if len(first_place) != 1:
+                reason = (
+                    f"Campeã ainda não definida "
+                    f"no {shift.lower()}"
+                )
                 break
 
-            champions[shift] = ranking[0]["team_id"]
+            if len(second_place) != 1:
+                reason = (
+                    f"Vice-campeã ainda não definida "
+                    f"no {shift.lower()}"
+                )
+                break
+
+            champions[shift] = first_place[0]["team_id"]
+            runners_up[shift] = second_place[0]["team_id"]
+
 
         if reason:
             pending.append({
@@ -6345,74 +6337,121 @@ def admin_generate_olympic_intershift_finals(edition_id):
         team_a_id = champions["MATUTINO"]
         team_b_id = champions["VESPERTINO"]
 
-        candidate = start_window
-        selected = None
+        
+        disputas = [
+            {
+                "phase": "FINAL_ENTRE_TURNOS",
+                "label": "Disputa de 1º lugar",
+                "team_a_id": champions["MATUTINO"],
+                "team_b_id": champions["VESPERTINO"]
+            },
+            {
+                "phase": "TERCEIRO_LUGAR",
+                "label": "Disputa de 3º lugar",
+                "team_a_id": runners_up["MATUTINO"],
+                "team_b_id": runners_up["VESPERTINO"]
+            }
+        ]
 
-        while candidate + timedelta(minutes=duration) <= end_window:
+        for disputa in disputas:
 
-            available = olympic_time_slot_is_available(
-                candidate,
-                duration,
-                scheduled,
-                settings.interval_minutes,
-                settings.allow_simultaneous_matches
-            )
+            phase = disputa["phase"]
+            label = disputa["label"]
+            team_a_id = disputa["team_a_id"]
+            team_b_id = disputa["team_b_id"]
 
-            rested = all(
-                olympic_team_has_enough_rest(
-                    team_id,
+            existing = OlympicMatch.query.filter_by(
+                edition_id=edition_id,
+                modality_id=modality.id,
+                phase=phase
+            ).first()
+
+            if existing:
+                already_exists.append(
+                    f"{modality.name} - {label}"
+                )
+                continue
+
+            candidate = start_window
+            selected = None
+
+            while candidate + timedelta(
+                minutes=duration
+            ) <= end_window:
+
+                available = olympic_time_slot_is_available(
                     candidate,
                     duration,
                     scheduled,
-                    settings.rest_minutes
+                    settings.interval_minutes,
+                    settings.allow_simultaneous_matches
                 )
-                for team_id in (team_a_id, team_b_id)
+
+                rested = all(
+                    olympic_team_has_enough_rest(
+                        team_id,
+                        candidate,
+                        duration,
+                        scheduled,
+                        settings.rest_minutes
+                    )
+                    for team_id in (team_a_id, team_b_id)
+                )
+
+                if available and rested:
+                    selected = candidate
+                    break
+
+                candidate += timedelta(minutes=5)
+
+            if selected is None:
+                pending.append({
+                    "modality": f"{modality.name} - {label}",
+                    "reason": (
+                        "Sem horário disponível "
+                        "entre 08h30 e 11h30"
+                    )
+                })
+                continue
+
+            match = OlympicMatch(
+                edition_id=edition_id,
+                modality_id=modality.id,
+                team_a_id=team_a_id,
+                team_b_id=team_b_id,
+                match_date=final_date,
+                match_time=selected.time(),
+                shift="INTERTURNOS",
+                phase=phase,
+                status="AGENDADO"
             )
 
-            if available and rested:
-                selected = candidate
-                break
+            db.session.add(match)
 
-            candidate += timedelta(minutes=5)
-
-        if selected is None:
-            pending.append({
-                "modality": modality.name,
-                "reason": "Sem horário disponível entre 08h30 e 11h30"
+            scheduled.append({
+                "team_a_id": team_a_id,
+                "team_b_id": team_b_id,
+                "modality_id": modality.id,
+                "start": selected,
+                "duration_minutes": duration
             })
-            continue
 
-        match = OlympicMatch(
-            edition_id=edition_id,
-            modality_id=modality.id,
-            team_a_id=team_a_id,
-            team_b_id=team_b_id,
-            match_date=final_date,
-            match_time=selected.time(),
-            shift="INTERTURNOS",
-            phase="FINAL_ENTRE_TURNOS",
-            status="AGENDADO"
-        )
+            team_a = db.session.get(
+                OlympicTeam, team_a_id
+            )
 
-        db.session.add(match)
+            team_b = db.session.get(
+                OlympicTeam, team_b_id
+            )
 
-        scheduled.append({
-            "team_a_id": team_a_id,
-            "team_b_id": team_b_id,
-            "modality_id": modality.id,
-            "start": selected,
-            "duration_minutes": duration
-        })
+            created.append({
+                "modality": f"{modality.name} - {label}",
+                "phase": phase,
+                "time": selected.strftime("%H:%M"),
+                "team_a": f"{team_a.color} — {team_a.coach}",
+                "team_b": f"{team_b.color} — {team_b.coach}"
+            })
 
-        team_a = db.session.get(OlympicTeam, team_a_id)
-        team_b = db.session.get(OlympicTeam, team_b_id)
-
-        created.append({
-            "modality": modality.name,
-            "time": selected.strftime("%H:%M"),
-            "team_a": f"{team_a.color} — {team_a.coach}",
-            "team_b": f"{team_b.color} — {team_b.coach}"
-        })
 
     
     if preview_only:
@@ -11135,14 +11174,15 @@ def admin_create_olympic_match():
 
         if phase not in {
             "CLASSIFICATORIA",
-            "FINAL_ENTRE_TURNOS"
+            "FINAL_ENTRE_TURNOS",
+            "TERCEIRO_LUGAR"
         }:
             return jsonify({
                 "success": False,
                 "message": "Fase do confronto inválida."
             }), 400
 
-        if phase != "FINAL_ENTRE_TURNOS" and team_a.shift != team_b.shift:
+        if phase == "CLASSIFICATORIA" and team_a.shift != team_b.shift:
             return jsonify({
                 "success": False,
                 "message": "Nesta fase, as equipes devem pertencer ao mesmo turno."
@@ -11159,7 +11199,7 @@ def admin_create_olympic_match():
         # VALIDAR CAMPEÃS DA FINAL INTERTURNOS
         # ==========================================
 
-        if phase == "FINAL_ENTRE_TURNOS":
+        if phase in {"FINAL_ENTRE_TURNOS", "TERCEIRO_LUGAR"}:
 
             turnos = {
                 (team_a.shift or "").strip().upper(),
@@ -11175,7 +11215,12 @@ def admin_create_olympic_match():
                     )
                 }), 400
 
+            
             campeas = {}
+
+            posicao = (
+                0 if phase == "FINAL_ENTRE_TURNOS" else 1
+            )
 
             for turno in ("MATUTINO", "VESPERTINO"):
 
@@ -11185,42 +11230,46 @@ def admin_create_olympic_match():
                     OlympicMatch.phase == "CLASSIFICATORIA",
                     db.func.upper(OlympicMatch.shift) == turno
                 ).all()
-                
-            
-            # Verifica se todos os confrontos previstos
-            # entre as cinco equipes foram cadastrados.
 
-            equipes_turno = OlympicTeam.query.filter(
-                OlympicTeam.edition_id == edition_id,
-                db.func.upper(OlympicTeam.shift) == turno
-            ).all()
+                equipes_turno = OlympicTeam.query.filter(
+                    OlympicTeam.edition_id == edition_id,
+                    db.func.upper(OlympicTeam.shift) == turno
+                ).all()
 
-            quantidade_equipes = len(equipes_turno)
+                quantidade_equipes = len(equipes_turno)
 
-            confrontos_esperados = (
-                quantidade_equipes * (quantidade_equipes - 1) // 2
-            )
+                confrontos_esperados = (
+                    quantidade_equipes * (quantidade_equipes - 1) // 2
+                )
 
-            pares_cadastrados = {
-                tuple(sorted((p.team_a_id, p.team_b_id)))
-                for p in partidas
-            }
+                ids_equipes = {
+                    equipe.id for equipe in equipes_turno
+                }
 
-            if (
-                quantidade_equipes != 5
-                or len(partidas) != confrontos_esperados
-                or len(pares_cadastrados) != confrontos_esperados
-            ):
-                return jsonify({
-                    "success": False,
-                    "message": (
-                        f"O calendário do {turno.lower()} "
-                        "está incompleto ou contém confrontos duplicados. "
-                        f"Esperados: {confrontos_esperados}; "
-                        f"cadastrados: {len(partidas)}."
-                    )
-                }), 400
-    
+                pares_esperados = {
+                    tuple(sorted((a, b)))
+                    for a in ids_equipes
+                    for b in ids_equipes
+                    if a != b
+                }
+
+                pares_cadastrados = {
+                    tuple(sorted((p.team_a_id, p.team_b_id)))
+                    for p in partidas
+                }
+
+                if (
+                    quantidade_equipes != 5
+                    or len(partidas) != confrontos_esperados
+                    or pares_cadastrados != pares_esperados
+                ):
+                    return jsonify({
+                        "success": False,
+                        "message": (
+                            f"O calendário do {turno.lower()} "
+                            "está incompleto ou contém confrontos inválidos."
+                        )
+                    }), 400
 
                 if not partidas or any(
                     partida.status != "FINALIZADO"
@@ -11251,32 +11300,33 @@ def admin_create_olympic_match():
                         )
                     }), 400
 
-                primeira = classificacao[0]
-
-                def criterios(equipe):
-                    return (
-                        equipe["points"],
-                        equipe["goal_difference"],
-                        -equipe["red_cards"],
-                        -equipe["yellow_cards"],
-                        -equipe["fouls"]
-                    )
-
-                empatadas = [
-                    equipe for equipe in classificacao
-                    if criterios(equipe) == criterios(primeira)
-                ]
-
-                if len(empatadas) > 1:
+                
+                if len(classificacao) <= posicao:
                     return jsonify({
                         "success": False,
                         "message": (
-                            f"Existe empate não resolvido "
-                            f"na classificação do {turno.lower()}."
+                            f"Classificação insuficiente "
+                            f"no {turno.lower()}."
                         )
                     }), 400
 
-                campeas[turno] = primeira["team_id"]
+                classificadas = [
+                    equipe for equipe in classificacao
+                    if equipe["position"] == posicao + 1
+                ]
+
+                if len(classificadas) != 1:
+                    return jsonify({
+                        "success": False,
+                        "message": (
+                            f"A posição {posicao + 1} "
+                            f"ainda não está definida "
+                            f"no {turno.lower()}."
+                        )
+                    }), 400
+
+                campeas[turno] = classificadas[0]["team_id"]
+
 
             equipes_permitidas = set(campeas.values())
             equipes_informadas = {team_a_id, team_b_id}
@@ -11285,15 +11335,15 @@ def admin_create_olympic_match():
                 return jsonify({
                     "success": False,
                     "message": (
-                        "As equipes selecionadas não são as "
-                        "campeãs confirmadas dos respectivos turnos."
+                        "As equipes selecionadas não correspondem "
+                        "às classificadas para esta disputa."
                     )
                 }), 400
 
             final_existente = OlympicMatch.query.filter(
                 OlympicMatch.edition_id == edition_id,
                 OlympicMatch.modality_id == modality_id,
-                OlympicMatch.phase == "FINAL_ENTRE_TURNOS"
+                OlympicMatch.phase == phase
             ).first()
 
             if final_existente:
@@ -11307,7 +11357,7 @@ def admin_create_olympic_match():
 
         
         # Impede confrontos entre turnos diferentes fora da final interturnos
-        if team_a.shift != team_b.shift and phase != "FINAL_ENTRE_TURNOS":
+        if team_a.shift != team_b.shift and phase == "CLASSIFICATORIA":
             return jsonify({
                 "success": False,
                 "message": (
@@ -11361,7 +11411,7 @@ def admin_create_olympic_match():
         allowed_weekdays = settings.game_weekdays or []
 
         if (
-            phase != "FINAL_ENTRE_TURNOS"
+            phase not in {"FINAL_ENTRE_TURNOS", "TERCEIRO_LUGAR"}
             and match_date.weekday() not in allowed_weekdays
         ):
             return jsonify({
@@ -11377,12 +11427,12 @@ def admin_create_olympic_match():
         # DATA E HORÁRIO DA FINAL INTERTURNOS
         # ==========================================
 
-        if phase == "FINAL_ENTRE_TURNOS":
+        if phase in {"FINAL_ENTRE_TURNOS", "TERCEIRO_LUGAR"}:
 
-            if match_date != date(2026, 11, 28):
+            if match_date != date(2026, 12, 5):
                 return jsonify({
                     "success": False,
-                    "message": "A final interturnos deve ocorrer em 28/11/2026."
+                    "message": "A final interturnos deve ocorrer em 05/12/2026."
                 }), 400
 
             duration = get_olympic_match_duration({

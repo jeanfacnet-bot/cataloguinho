@@ -1780,6 +1780,26 @@
 						</div>
 						
 						
+						<div style="margin-top: 15px; margin-bottom: 15px;">
+							<label for="calendarGenerationType">
+								Tipo de calendário
+							</label>
+
+							<select id="calendarGenerationType"
+									style="display: block; width: 100%; padding: 10px;">
+
+								<option value="CLASSIFICATORIA">
+									Calendário classificatório
+								</option>
+
+								<option value="FINAIS" selected>
+									Finais interturnos - 1º e 3º lugares
+								</option>
+
+							</select>
+						</div>
+
+						
 						<!-- BOTÃO PARA GERAÇÃO AUTOMÁTICA -->
 						<div style="margin-top: 15px; margin-bottom: 20px;">
 							<button
@@ -2098,11 +2118,14 @@
 					<div style="margin-bottom: 15px;">
 						<label for="matchPhase">Fase</label>
 
+						
 						<select id="matchPhase" required
 								style="display: block; width: 100%; padding: 10px;">
 							<option value="CLASSIFICATORIA">Classificatória</option>
-							<option value="FINAL_ENTRE_TURNOS">Final entre turnos</option>
+							<option value="FINAL_ENTRE_TURNOS">Final - Disputa de 1º lugar</option>
+							<option value="TERCEIRO_LUGAR">Final - Disputa de 3º lugar</option>
 						</select>
+
 					</div>
 
 					<div style="margin-bottom: 15px;">
@@ -9242,6 +9265,181 @@
 	// Validação das datas para geração automática do calendário
 	document.getElementById("btnGenerateOlympicCalendar")
 		?.addEventListener("click", async function () {
+		
+			
+            const generationType = document.getElementById(
+                "calendarGenerationType"
+            )?.value;
+
+            if (generationType === "FINAIS") {
+
+                const edition = JSON.parse(
+                    localStorage.getItem(
+                        "olympic_selected_edition"
+                    ) || "null"
+                );
+
+                if (!edition || !edition.id) {
+                    alert("Selecione uma edição das Olimpíadas.");
+                    return;
+                }
+
+                const generateButton = this;
+
+                generateButton.disabled = true;
+                generateButton.textContent = "Analisando classificações...";
+
+                window.olympicCalendarPendingPreview = null;
+
+                const saveButton = document.getElementById(
+                    "btnSaveGeneratedCalendar"
+                );
+
+                if (saveButton) {
+                    saveButton.disabled = true;
+                    saveButton.style.opacity = "0.6";
+                    saveButton.style.cursor = "not-allowed";
+                }
+
+                const preview = document.getElementById(
+                    "olympicCalendarPreview"
+                );
+
+                if (preview) {
+                    preview.style.display = "none";
+                }
+
+                try {
+
+                    const response = await fetch(
+                        `/admin/olimpiadas/gerar-finais/${edition.id}?preview=1`,
+                        {
+                            method: "POST",
+                            credentials: "same-origin"
+                        }
+                    );
+
+                    const result = await response.json();
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(
+                            result.message ||
+                            "Erro ao gerar a prévia das finais."
+                        );
+                    }
+
+                    const created = result.created || [];
+                    const pending = result.pending || [];
+                    const existing = result.already_exists || [];
+
+                    window.olympicCalendarPendingPreview = {
+                        editionId: edition.id,
+                        type: "FINAIS",
+                        matches: created,
+                        pending: pending,
+                        alreadyExists: existing
+                    };
+
+                    const summary = document.getElementById(
+                        "olympicCalendarPreviewSummary"
+                    );
+
+                    const tbody = document.getElementById(
+                        "olympicCalendarPreviewBody"
+                    );
+
+                    if (tbody) {
+
+                        tbody.replaceChildren();
+
+                        created.sort(
+                            (a, b) => a.time.localeCompare(b.time)
+                        );
+
+                        for (const match of created) {
+
+                            const row = document.createElement("tr");
+
+                            const values = [
+                                "05/12/2026",
+                                match.time,
+                                "INTERTURNOS",
+                                match.modality,
+                                match.team_a,
+                                match.team_b
+                            ];
+
+                            for (const value of values) {
+
+                                const cell = document.createElement("td");
+
+                                cell.textContent = value;
+                                cell.style.padding = "10px";
+
+                                row.appendChild(cell);
+                            }
+
+                            tbody.appendChild(row);
+                        }
+                    }
+
+                    if (summary) {
+                        summary.textContent =
+                            `Finais disponíveis: ${created.length} | ` +
+                            `Pendências: ${pending.length} | ` +
+                            `Já cadastradas: ${existing.length}`;
+                    }
+
+                    if (preview) {
+                        preview.style.display = "block";
+                    }
+
+                    if (saveButton) {
+                        saveButton.disabled = created.length === 0;
+
+                        saveButton.style.opacity =
+                            created.length > 0 ? "1" : "0.6";
+
+                        saveButton.style.cursor =
+                            created.length > 0
+                                ? "pointer"
+                                : "not-allowed";
+                    }
+
+                    let message =
+                        "Prévia das finais interturnos\n\n" +
+                        `Confrontos disponíveis: ${created.length}\n` +
+                        `Pendências: ${pending.length}\n` +
+                        `Já cadastrados: ${existing.length}`;
+
+                    if (pending.length > 0) {
+
+                        message += "\n\nMotivos das pendências:\n";
+
+                        for (const item of pending) {
+                            message +=
+                                `\n${item.modality}: ${item.reason}`;
+                        }
+                    }
+
+                    alert(message);
+
+                } catch (error) {
+
+                    console.error(error);
+                    alert(error.message);
+
+                } finally {
+
+                    generateButton.disabled = false;
+
+                    generateButton.textContent =
+                        "Gerar calendário automaticamente";
+                }
+
+                return;
+            }
+
 
 			const startDate = document.getElementById(
 				"calendarStartDate"
@@ -9498,6 +9696,7 @@
 			});
 	
 		
+    
     // CONFIRMAR CALENDÁRIO AUTOMÁTICO
     document.getElementById("btnSaveGeneratedCalendar")
         ?.addEventListener("click", async function () {
@@ -9509,56 +9708,139 @@
                 return;
             }
 
+            const isFinals = preview.type === "FINAIS";
+
             const confirmed = confirm(
-                `Deseja confirmar o calendário com ${preview.matches.length} confrontos?`
+                isFinals
+                    ? `Deseja cadastrar os ${preview.matches.length} confrontos das finais interturnos?`
+                    : `Deseja confirmar o calendário com ${preview.matches.length} confrontos?`
             );
 
             if (!confirmed) return;
 
             const button = this;
+
             const message = document.getElementById(
                 "olympicCalendarSaveMessage"
             );
 
+            const generateButton = document.getElementById(
+                "btnGenerateOlympicCalendar"
+            );
+
+            let savedSuccessfully = false;
+
             button.disabled = true;
-            button.textContent = "Verificando calendário...";
+
+            if (generateButton) {
+                generateButton.disabled = true;
+            }
+
+            button.textContent = isFinals
+                ? "Cadastrando finais..."
+                : "Verificando calendário...";
 
             try {
-                const response = await fetch(
-                    `/admin/olimpiadas/edicoes/${preview.editionId}/calendario/confirmar`,
-                    {
-                        method: "POST",
-                        credentials: "same-origin",
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-                        body: JSON.stringify({
-                            start_date: preview.startDate,
-                            end_date: preview.endDate
-                        })
-                    }
-                );
+
+                const url = isFinals
+                    ? `/admin/olimpiadas/gerar-finais/${preview.editionId}`
+                    : `/admin/olimpiadas/edicoes/${preview.editionId}/calendario/confirmar`;
+
+                const response = await fetch(url, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(
+                        isFinals
+                            ? {}
+                            : {
+                                start_date: preview.startDate,
+                                end_date: preview.endDate
+                            }
+                    )
+                });
 
                 const result = await response.json();
 
-                if (!response.ok || !result.ok) {
+                const success = isFinals
+                    ? result.success
+                    : result.ok;
+
+                if (!response.ok || !success) {
                     throw new Error(
-                        result.error || "Erro ao confirmar calendário."
+                        result.message ||
+                        result.error ||
+                        "Erro ao confirmar calendário."
                     );
                 }
 
-                message.style.color = "#166534";
-                message.textContent = result.message;
+                if (isFinals) {
+
+                    const created = result.created || [];
+                    const pending = result.pending || [];
+                    const existing = result.already_exists || [];
+
+                    let finalMessage =
+                        `Confrontos cadastrados: ${created.length}\n` +
+                        `Pendências: ${pending.length}\n` +
+                        `Já cadastrados: ${existing.length}`;
+
+                    if (pending.length > 0) {
+
+                        finalMessage += "\n\nMotivos das pendências:\n";
+
+                        for (const item of pending) {
+                            finalMessage +=
+                                `\n${item.modality}: ${item.reason}`;
+                        }
+                    }
+
+                    message.style.color = pending.length > 0
+                        ? "#b45309"
+                        : "#166534";
+
+                    message.textContent =
+                        `${created.length} confronto(s) cadastrado(s). ` +
+                        `${pending.length} pendência(s).`;
+
+                    alert(finalMessage);
+
+                } else {
+
+                    message.style.color = "#166534";
+                    message.textContent = result.message;
+                }
+
+                savedSuccessfully = true;
+
+                window.olympicCalendarPendingPreview = null;
 
             } catch (error) {
+
                 message.style.color = "#dc2626";
                 message.textContent = error.message;
 
             } finally {
-                button.disabled = false;
-                button.textContent = "Confirmar e salvar calendário";
+
+                button.disabled = savedSuccessfully;
+
+                button.style.opacity =
+                    savedSuccessfully ? "0.6" : "1";
+
+                button.style.cursor =
+                    savedSuccessfully ? "not-allowed" : "pointer";
+
+                button.textContent =
+                    "Confirmar e salvar calendário";
+
+                if (generateButton) {
+                    generateButton.disabled = false;
+                }
             }
         });
+
 
 
 
