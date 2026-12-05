@@ -1563,41 +1563,13 @@ def calculate_olympic_classification(
         team["position"] = position
 
     
+    
     # Desempate oficial - Penalti Matutino - 2026
     # Equipe Azul venceu o jogo adicional de desempate.
 
-    edition = db.session.get(OlympicEdition, edition_id)
-    
-    print(
-        "[DEBUG DESEMPATE]",
-        "EDICAO:", edition_id,
-        "DATA:", edition.start_date if edition else None,
-        "MODALIDADE:", repr(modality_name),
-        "TURNO:", repr(normalized_shift),
-        "EQUIPES:", [
-            {
-                "id": team.id,
-                "nome": team.name,
-                "cor": team.color
-            }
-            for team in teams
-        ],
-        "CLASSIFICACAO:", [
-            {
-                "equipe": item["team_name"],
-                "posicao": item["position"],
-                "pontos": item["points"]
-            }
-            for item in ordered_classification
-        ],
-        flush=True
-    )
-
     if (
-        edition
-        and edition.start_date
-        and edition.start_date.year == 2026
-        and modality_name in ("penalti", "pênalti")
+        edition_id == 1
+        and modality_name == "penalti"
         and normalized_shift == "MATUTINO"
     ):
         tied = [
@@ -1605,24 +1577,12 @@ def calculate_olympic_classification(
             if item["position"] == 2
         ]
 
-        team_colors = {
-            team.id: (
-                team.name.strip().lower()
-                .replace("equipe ", "")
-                .strip()
-            )
-            for team in teams
-        }
-
         if (
             len(tied) == 2
-            and {
-                team_colors.get(item["team_id"])
-                for item in tied
-            } == {"azul", "laranja"}
+            and {item["team_id"] for item in tied} == {2, 3}
         ):
             for item in tied:
-                if team_colors[item["team_id"]] == "azul":
+                if item["team_id"] == 2:
                     item["position"] = 2
                 else:
                     item["position"] = 3
@@ -1632,6 +1592,7 @@ def calculate_olympic_classification(
             )
 
     return ordered_classification
+
 
 
     
