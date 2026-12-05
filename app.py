@@ -1562,7 +1562,48 @@ def calculate_olympic_classification(
 
         team["position"] = position
 
+    
+    # Desempate oficial - Penalti Matutino - 2026
+    # Equipe Azul venceu o jogo adicional de desempate.
+
+    edition = db.session.get(OlympicEdition, edition_id)
+
+    if (
+        edition
+        and edition.start_date
+        and edition.start_date.year == 2026
+        and modality_name in ("penalti", "pênalti")
+        and normalized_shift == "MATUTINO"
+    ):
+        tied = [
+            item for item in ordered_classification
+            if item["position"] == 2
+        ]
+
+        team_colors = {
+            team.id: team.color.strip().lower()
+            for team in teams
+        }
+
+        if (
+            len(tied) == 2
+            and {
+                team_colors.get(item["team_id"])
+                for item in tied
+            } == {"azul", "laranja"}
+        ):
+            for item in tied:
+                if team_colors[item["team_id"]] == "azul":
+                    item["position"] = 2
+                else:
+                    item["position"] = 3
+
+            ordered_classification.sort(
+                key=lambda item: item["position"]
+            )
+
     return ordered_classification
+
 
     
         
