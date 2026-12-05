@@ -1567,6 +1567,31 @@ def calculate_olympic_classification(
     # Equipe Azul venceu o jogo adicional de desempate.
 
     edition = db.session.get(OlympicEdition, edition_id)
+    
+    print(
+        "[DEBUG DESEMPATE]",
+        "EDICAO:", edition_id,
+        "DATA:", edition.start_date if edition else None,
+        "MODALIDADE:", repr(modality_name),
+        "TURNO:", repr(normalized_shift),
+        "EQUIPES:", [
+            {
+                "id": team.id,
+                "nome": team.name,
+                "cor": team.color
+            }
+            for team in teams
+        ],
+        "CLASSIFICACAO:", [
+            {
+                "equipe": item["team_name"],
+                "posicao": item["position"],
+                "pontos": item["points"]
+            }
+            for item in ordered_classification
+        ],
+        flush=True
+    )
 
     if (
         edition
