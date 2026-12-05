@@ -1581,7 +1581,11 @@ def calculate_olympic_classification(
         ]
 
         team_colors = {
-            team.id: team.color.strip().lower()
+            team.id: (
+                team.name.strip().lower()
+                .replace("equipe ", "")
+                .strip()
+            )
             for team in teams
         }
 
