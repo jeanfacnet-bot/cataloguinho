@@ -1635,6 +1635,7 @@ def calculate_olympic_overall_standings(edition_id):
     modality_results = []
     pending = []
     modality_leaders = []
+    modality_podiums = []
 
 
     for modality in modalities:
@@ -1889,6 +1890,69 @@ def calculate_olympic_overall_standings(edition_id):
             if final.score_a > final.score_b
             else final.team_b_id
         )
+        
+        runner_up_id = (
+            final.team_b_id
+            if winner_id == final.team_a_id
+            else final.team_a_id
+        )
+        
+        
+        # Identifica a equipe terceira colocada
+        third_place_id = None
+
+        third_place_matches = OlympicMatch.query.filter(
+            OlympicMatch.edition_id == edition_id,
+            OlympicMatch.modality_id == modality.id,
+            OlympicMatch.phase == "TERCEIRO_LUGAR"
+        ).all()
+
+        if len(third_place_matches) == 1:
+            third_match = third_place_matches[0]
+
+            if (
+                third_match.status == "FINALIZADO"
+                and third_match.score_a is not None
+                and third_match.score_b is not None
+                and third_match.score_a != third_match.score_b
+                and third_match.team_a_id in standings
+                and third_match.team_b_id in standings
+                and third_match.team_a_id != third_match.team_b_id
+                and not {
+                    third_match.team_a_id,
+                    third_match.team_b_id
+                }.intersection({winner_id, runner_up_id})
+            ):
+                third_place_id = (
+                    third_match.team_a_id
+                    if third_match.score_a > third_match.score_b
+                    else third_match.team_b_id
+                )
+
+        
+        
+        # Registra o pódio geral da modalidade
+        modality_podiums.append({
+            "modality": modality.name,
+            "champion": {
+                "color": standings[winner_id]["color"],
+                "coach": standings[winner_id]["coach"]
+            },
+            "runner_up": {
+                "color": standings[runner_up_id]["color"],
+                "coach": standings[runner_up_id]["coach"]
+            },
+            "third_place": (
+                {
+                    "color": standings[third_place_id]["color"],
+                    "coach": standings[third_place_id]["coach"]
+                }
+                if third_place_id is not None
+                else None
+            )
+        })
+
+
 
         standings[winner_id]["intershift_titles"] += 1
         standings[winner_id]["bonus_points"] += 3
@@ -1951,6 +2015,7 @@ def calculate_olympic_overall_standings(edition_id):
         "teams": ordered,
         "confirmed": modality_results,
         "pending": pending,
+        "modality_podiums": modality_podiums,
         "modality_leaders": sorted(
             modality_leaders,
             key=lambda item: (
@@ -2073,7 +2138,11 @@ def admin_olympic_classification_page(
                 
                 OlympicMatch.edition_id == edition_id,
                 OlympicMatch.modality_id == modality_id,
-                OlympicMatch.phase == "CLASSIFICATORIA",
+                OlympicMatch.phase.in_([
+                    "CLASSIFICATORIA",
+                    "FINAL_ENTRE_TURNOS",
+                    "TERCEIRO_LUGAR"
+                ]),
                 OlympicMatch.status == "FINALIZADO",
                 OlympicMatchGoal.goals > 0
 

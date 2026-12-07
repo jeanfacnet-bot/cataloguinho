@@ -286,6 +286,104 @@
         </table>
         </div>
     </div>
+	
+	
+    <!-- PÓDIO GERAL POR MODALIDADE -->
+    <div class="panel">
+
+        <h2>🏆 Pódio Geral por Modalidade</h2>
+
+        <p style="color: #64748b; line-height: 1.6;">
+            Resultado definitivo das finais interturnos
+            das Olimpíadas Internas.
+        </p>
+
+        <div class="zoom-toolbar">
+            <button type="button" class="zoom-out">−</button>
+
+            <span class="zoom-level">100%</span>
+
+            <button type="button" class="zoom-in">+</button>
+
+            <button type="button" class="zoom-fit">
+                ⛶ Ajustar à tela
+            </button>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Modalidade</th>
+
+                        <th style="background: #fef3c7; color: #92400e;">
+                            🥇 Campeã
+                        </th>
+
+                        <th style="background: #e2e8f0; color: #475569;">
+                            🥈 Vice-campeã
+                        </th>
+
+                        <th style="background: #fed7aa; color: #9a3412;">
+                            🥉 Terceiro lugar
+                        </th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for item in result.modality_podiums %}
+
+                    <tr>
+                        <td>
+                            <strong>{{ item.modality }}</strong>
+                        </td>
+
+                        <td style="background: #fffbeb;">
+                            <strong>{{ item.champion.color }}</strong>
+                            <div>{{ item.champion.coach }}</div>
+                        </td>
+
+                        <td style="background: #f8fafc;">
+                            <strong>{{ item.runner_up.color }}</strong>
+                            <div>{{ item.runner_up.coach }}</div>
+                        </td>
+
+                        <td style="background: #fff7ed;">
+
+                            {% if item.third_place %}
+
+                                <strong>{{ item.third_place.color }}</strong>
+                                <div>{{ item.third_place.coach }}</div>
+
+                            {% else %}
+
+                                <span style="color: #64748b;">
+                                    Aguardando resultado
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="4">
+                            Nenhum pódio confirmado até o momento.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+
 
     <!-- LÍDERES POR MODALIDADE -->
     <div class="panel">
