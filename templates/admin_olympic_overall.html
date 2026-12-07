@@ -166,6 +166,123 @@
             .panel { padding: 12px; }
             th, td { padding: 9px 5px; font-size: 12px; }
         }
+		
+		
+        /* Botões das equipes do pódio */
+
+        .podium-team-button {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            color: #1e293b;
+            font: inherit;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .podium-team-button:hover {
+            background: #ffffff;
+            border-color: #93c5fd;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .podium-team-button small {
+            display: block;
+            margin-top: 6px;
+            color: #2563eb;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        /* Janela de atletas do pódio */
+
+        #podiumAthletesModal {
+            width: 540px;
+            max-width: calc(100% - 32px);
+            max-height: 85vh;
+            padding: 0;
+            border: none;
+            border-radius: 16px;
+            background: #ffffff;
+            color: #1e293b;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+            box-sizing: border-box;
+            overflow: auto;
+        }
+
+        #podiumAthletesModal::backdrop {
+            background: rgba(15, 23, 42, 0.65);
+        }
+
+        .podium-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background: #0f172a;
+            color: #ffffff;
+        }
+
+        .podium-modal-header h2 {
+            margin: 0;
+            color: #ffffff;
+            font-size: 20px;
+        }
+
+        .podium-modal-close {
+            border: none;
+            background: transparent;
+            color: #ffffff;
+            font-size: 28px;
+            cursor: pointer;
+        }
+
+        .podium-modal-body {
+            padding: 24px;
+        }
+
+        .podium-modal-info {
+            background: #f1f5f9;
+            padding: 16px;
+            border-radius: 10px;
+            line-height: 1.8;
+            margin-bottom: 20px;
+        }
+
+        .podium-athletes-list {
+            padding-left: 28px;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+
+        .podium-athletes-list li {
+            padding: 12px 6px;
+            border-bottom: 1px solid #e2e8f0;
+            overflow-wrap: anywhere;
+        }
+
+        .podium-modal-footer {
+            padding: 16px 24px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .podium-close-button {
+            background: #0f172a;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 20px;
+            cursor: pointer;
+        }
+
+
     </style>
 </head>
 
@@ -341,21 +458,57 @@
                         </td>
 
                         <td style="background: #fffbeb;">
-                            <strong>{{ item.champion.color }}</strong>
-                            <div>{{ item.champion.coach }}</div>
+                            
+							<button
+								type="button"
+								class="podium-team-button"
+								data-edition-id="{{ edition.id }}"
+								data-modality-id="{{ item.modality_id }}"
+								data-team-id="{{ item.champion.team_id }}"
+								data-position="1"
+							>
+								<strong>{{ item.champion.color }}</strong>
+								<div>{{ item.champion.coach }}</div>
+								<small>👥 Ver atletas</small>
+							</button>
+
                         </td>
 
                         <td style="background: #f8fafc;">
-                            <strong>{{ item.runner_up.color }}</strong>
-                            <div>{{ item.runner_up.coach }}</div>
+                            
+							<button
+								type="button"
+								class="podium-team-button"
+								data-edition-id="{{ edition.id }}"
+								data-modality-id="{{ item.modality_id }}"
+								data-team-id="{{ item.runner_up.team_id }}"
+								data-position="2"
+							>
+								<strong>{{ item.runner_up.color }}</strong>
+								<div>{{ item.runner_up.coach }}</div>
+								<small>👥 Ver atletas</small>
+							</button>
+
                         </td>
 
                         <td style="background: #fff7ed;">
 
                             {% if item.third_place %}
 
-                                <strong>{{ item.third_place.color }}</strong>
-                                <div>{{ item.third_place.coach }}</div>
+                                
+								<button
+									type="button"
+									class="podium-team-button"
+									data-edition-id="{{ edition.id }}"
+									data-modality-id="{{ item.modality_id }}"
+									data-team-id="{{ item.third_place.team_id }}"
+									data-position="3"
+								>
+									<strong>{{ item.third_place.color }}</strong>
+									<div>{{ item.third_place.coach }}</div>
+									<small>👥 Ver atletas</small>
+								</button>
+
 
                             {% else %}
 
@@ -855,6 +1008,282 @@ document.addEventListener("DOMContentLoaded", function () {
 
 });
 </script>
+
+
+    <!-- MODAL DE ATLETAS DO PÓDIO -->
+
+    <dialog
+        id="podiumAthletesModal"
+        aria-labelledby="podiumModalTitle"
+    >
+
+        <div class="podium-modal-header">
+
+            <h2 id="podiumModalTitle">
+                🏆 Atletas do Pódio
+            </h2>
+
+            <button
+                type="button"
+                class="podium-modal-close"
+                id="closePodiumModal"
+                aria-label="Fechar"
+            >
+                &times;
+            </button>
+
+        </div>
+
+        <div class="podium-modal-body">
+
+            <div class="podium-modal-info">
+
+                <div>
+                    <strong>Equipe:</strong>
+                    <span id="podiumModalTeam">—</span>
+                </div>
+
+                <div>
+                    <strong>Técnico:</strong>
+                    <span id="podiumModalCoach">—</span>
+                </div>
+
+                <div>
+                    <strong>Modalidade:</strong>
+                    <span id="podiumModalModality">—</span>
+                </div>
+
+                <div>
+                    <strong>Colocação:</strong>
+                    <span id="podiumModalPosition">—</span>
+                </div>
+
+            </div>
+
+            <h3>👥 Atletas inscritos</h3>
+
+            <p id="podiumModalStatus" role="status"></p>
+
+            <ol
+                id="podiumAthletesList"
+                class="podium-athletes-list"
+            ></ol>
+
+        </div>
+
+        <div class="podium-modal-footer">
+
+            <strong id="podiumModalTotal">
+                Total: —
+            </strong>
+
+            <button
+                type="button"
+                class="podium-close-button"
+                id="closePodiumModalFooter"
+            >
+                Fechar
+            </button>
+
+        </div>
+
+    </dialog>
+
+	
+    <script>
+        (() => {
+
+            const modal = document.getElementById(
+                "podiumAthletesModal"
+            );
+
+            const teamField = document.getElementById(
+                "podiumModalTeam"
+            );
+
+            const coachField = document.getElementById(
+                "podiumModalCoach"
+            );
+
+            const modalityField = document.getElementById(
+                "podiumModalModality"
+            );
+
+            const positionField = document.getElementById(
+                "podiumModalPosition"
+            );
+
+            const statusField = document.getElementById(
+                "podiumModalStatus"
+            );
+
+            const totalField = document.getElementById(
+                "podiumModalTotal"
+            );
+
+            const athletesList = document.getElementById(
+                "podiumAthletesList"
+            );
+
+            const positions = {
+                "1": "🥇 1º lugar — Campeã",
+                "2": "🥈 2º lugar — Vice-campeã",
+                "3": "🥉 3º lugar"
+            };
+
+            let activeRequest = null;
+
+            document.querySelectorAll(
+                ".podium-team-button"
+            ).forEach(button => {
+
+                button.addEventListener("click", async () => {
+
+                    if (activeRequest) {
+                        activeRequest.abort();
+                    }
+
+                    const controller = new AbortController();
+                    activeRequest = controller;
+
+                    const editionId = button.dataset.editionId;
+                    const modalityId = button.dataset.modalityId;
+                    const teamId = button.dataset.teamId;
+                    const position = button.dataset.position;
+
+                    teamField.textContent = "—";
+                    coachField.textContent = "—";
+                    modalityField.textContent = "—";
+
+                    positionField.textContent =
+                        positions[position] || "—";
+
+                    athletesList.replaceChildren();
+
+                    totalField.textContent = "Total: —";
+
+                    statusField.textContent =
+                        "Carregando atletas...";
+
+                    if (!modal.open) {
+                        modal.showModal();
+                    }
+
+                    try {
+
+                        const url =
+                            `/admin/olimpiadas/podio/atletas/${editionId}/${modalityId}/${teamId}`;
+
+                        const response = await fetch(url, {
+                            signal: controller.signal,
+                            cache: "no-store",
+                            headers: {
+                                "Accept": "application/json"
+                            }
+                        });
+
+                        if (response.redirected) {
+                            throw new Error(
+                                "Sessão expirada. Faça login novamente."
+                            );
+                        }
+
+                        if (!response.ok) {
+                            throw new Error(
+                                "Não foi possível consultar os atletas."
+                            );
+                        }
+
+                        const data = await response.json();
+
+                        if (!data.success) {
+                            throw new Error(
+                                data.message || "Erro na consulta."
+                            );
+                        }
+
+                        if (controller.signal.aborted) {
+                            return;
+                        }
+
+                        teamField.textContent = data.team.color;
+                        coachField.textContent = data.team.coach;
+                        modalityField.textContent = data.modality;
+
+                        totalField.textContent =
+                            `Total: ${data.total} atleta(s)`;
+
+                        statusField.textContent = "";
+
+                        if (data.athletes.length === 0) {
+
+                            statusField.textContent =
+                                "Nenhum atleta inscrito nesta modalidade.";
+
+                        } else {
+
+                            data.athletes.forEach(athlete => {
+
+                                const li =
+                                    document.createElement("li");
+
+                                li.textContent = athlete.name;
+
+                                athletesList.appendChild(li);
+
+                            });
+
+                        }
+
+                    } catch (error) {
+
+                        if (error.name !== "AbortError") {
+
+                            statusField.textContent =
+                                error.message;
+
+                        }
+
+                    }
+
+                });
+
+            });
+
+            document.getElementById(
+                "closePodiumModal"
+            ).addEventListener("click", () => {
+
+                modal.close();
+
+            });
+
+            document.getElementById(
+                "closePodiumModalFooter"
+            ).addEventListener("click", () => {
+
+                modal.close();
+
+            });
+
+            modal.addEventListener("close", () => {
+
+                if (activeRequest) {
+                    activeRequest.abort();
+                    activeRequest = null;
+                }
+
+                athletesList.replaceChildren();
+
+                statusField.textContent = "";
+                totalField.textContent = "Total: —";
+
+            });
+
+        })();
+    </script>
+
+
 
 </body>
 </html>

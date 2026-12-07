@@ -1931,19 +1931,24 @@ def calculate_olympic_overall_standings(edition_id):
 
         
         
+        
         # Registra o pódio geral da modalidade
         modality_podiums.append({
+            "modality_id": modality.id,
             "modality": modality.name,
             "champion": {
+                "team_id": winner_id,
                 "color": standings[winner_id]["color"],
                 "coach": standings[winner_id]["coach"]
             },
             "runner_up": {
+                "team_id": runner_up_id,
                 "color": standings[runner_up_id]["color"],
                 "coach": standings[runner_up_id]["coach"]
             },
             "third_place": (
                 {
+                    "team_id": third_place_id,
                     "color": standings[third_place_id]["color"],
                     "coach": standings[third_place_id]["coach"]
                 }
@@ -1951,6 +1956,7 @@ def calculate_olympic_overall_standings(edition_id):
                 else None
             )
         })
+
 
 
 
@@ -6099,6 +6105,81 @@ def admin_olympic_overall_page(edition_id):
         edition=edition,
         result=result
     )
+
+
+# ==========================================
+# OLIMPÍADAS - ATLETAS DO PÓDIO
+# ==========================================
+
+@app.route(
+    "/admin/olimpiadas/podio/atletas/<int:edition_id>/<int:modality_id>/<int:team_id>",
+    methods=["GET"]
+)
+@admin_required_page
+def admin_olympic_podium_athletes(
+    edition_id,
+    modality_id,
+    team_id
+):
+
+    edition = db.session.get(OlympicEdition, edition_id)
+    modality = db.session.get(OlympicModality, modality_id)
+    team = db.session.get(OlympicTeam, team_id)
+
+    if (
+        edition is None
+        or modality is None
+        or team is None
+        or modality.edition_id != edition_id
+        or team.edition_id != edition_id
+    ):
+        return jsonify({
+            "success": False,
+            "message": "Edição, modalidade ou equipe inválida."
+        }), 404
+
+    athletes = (
+        OlympicAthlete.query
+        .join(
+            OlympicModalityRegistration,
+            OlympicModalityRegistration.athlete_id
+            == OlympicAthlete.id
+        )
+        .filter(
+            OlympicAthlete.edition_id == edition_id,
+            OlympicAthlete.team_id == team_id,
+            OlympicModalityRegistration.edition_id == edition_id,
+            OlympicModalityRegistration.modality_id == modality_id
+        )
+        .order_by(
+            db.func.lower(OlympicAthlete.name)
+        )
+        .all()
+    )
+
+    response = jsonify({
+        "success": True,
+        "modality": modality.name,
+        "team": {
+            "id": team.id,
+            "color": team.color,
+            "coach": team.coach
+        },
+        "total": len(athletes),
+        "athletes": [
+            {
+                "id": athlete.id,
+                "name": athlete.name
+            }
+            for athlete in athletes
+        ]
+    })
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
 
 
 # ==========================================
